@@ -23,6 +23,52 @@ export default function LiveTrackingMap({ orderId, deliveryPerson, initialPositi
   const [distance, setDistance] = useState("2.4 km");
   const [speed, setSpeed] = useState(0);
 
+  async function updateRoute(start, end) {
+    if (!map.current) return;
+
+    try {
+      const query = await fetch(
+        `https://api.mapbox.com/directions/v5/mapbox/driving/${start[0]},${start[1]};${end[0]},${end[1]}?geometries=geojson&access_token=${mapboxgl.accessToken}`
+      );
+      const json = await query.json();
+      const data = json.routes[0];
+      const route = data.geometry.coordinates;
+
+      const geojson = {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "LineString",
+          coordinates: route,
+        },
+      };
+
+      if (map.current.getSource("route")) {
+        map.current.getSource("route").setData(geojson);
+      } else {
+        map.current.addLayer({
+          id: "route",
+          type: "line",
+          source: {
+            type: "geojson",
+            data: geojson,
+          },
+          layout: {
+            "line-join": "round",
+            "line-cap": "round",
+          },
+          paint: {
+            "line-color": "#8B5CF6",
+            "line-width": 5,
+            "line-opacity": 0.85,
+          },
+        });
+      }
+    } catch (err) {
+      console.error("Erreur route:", err);
+    }
+  }
+
   useEffect(() => {
     if (map.current) return; // initialize map only once
 
@@ -116,53 +162,6 @@ export default function LiveTrackingMap({ orderId, deliveryPerson, initialPositi
       }
     };
   }, [orderId, startingLat, startingLng, destination.lat, destination.lng]);
-
-  // Fonction pour dessiner / mettre à jour la route
-  const updateRoute = async (start, end) => {
-    if (!map.current) return;
-
-    try {
-      const query = await fetch(
-        `https://api.mapbox.com/directions/v5/mapbox/driving/${start[0]},${start[1]};${end[0]},${end[1]}?geometries=geojson&access_token=${mapboxgl.accessToken}`
-      );
-      const json = await query.json();
-      const data = json.routes[0];
-      const route = data.geometry.coordinates;
-
-      const geojson = {
-        type: "Feature",
-        properties: {},
-        geometry: {
-          type: "LineString",
-          coordinates: route,
-        },
-      };
-
-      if (map.current.getSource("route")) {
-        map.current.getSource("route").setData(geojson);
-      } else {
-        map.current.addLayer({
-          id: "route",
-          type: "line",
-          source: {
-            type: "geojson",
-            data: geojson,
-          },
-          layout: {
-            "line-join": "round",
-            "line-cap": "round",
-          },
-          paint: {
-            "line-color": "#8B5CF6",
-            "line-width": 5,
-            "line-opacity": 0.85,
-          },
-        });
-      }
-    } catch (err) {
-      console.error("Erreur route:", err);
-    }
-  };
 
   return (
     <div className="relative w-full h-full rounded-2xl overflow-hidden border border-purple-900/40">

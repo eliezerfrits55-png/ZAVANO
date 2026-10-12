@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "socket": "node server/socket-server.js",
     "seed": "node scripts/seed.js",
     "create-admin": "node scripts/create-admin.js",
