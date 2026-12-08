@@ -79,6 +79,7 @@ Ouvrir [http://localhost:3000](http://localhost:3000)
 - [x] Authentification (inscription/connexion/déconnexion, JWT en cookie httpOnly, rôles client/vendeur/admin, routes protégées par middleware)
 - [x] API produits (liste avec filtres/tri/pagination, création/modification/suppression réservées au vendeur propriétaire ou à l'admin)
 - [x] Panier (ajout/suppression/quantités, persistant en localStorage)
+- [x] Commandes : validation des quantités et réservation atomique du stock; le stock réservé est restauré si la commande ne peut pas être créée
 - [x] Fiche produit détaillée (`/produit/[id]`)
 - [x] Checkout (adresse de livraison, choix MTN MoMo / Orange Money, récapitulatif)
 - [x] Paiement Mobile Money (intégration CinetPay, simulation réservée au développement sans compte marchand configuré)

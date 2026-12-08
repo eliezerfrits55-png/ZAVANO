@@ -27,7 +27,15 @@ const ProductSchema = new mongoose.Schema(
     },
     image: { type: String, default: "👟" }, // emoji placeholder tant qu'il n'y a pas d'upload d'images
     images: [{ type: String }],
-    stock: { type: Number, default: 0, min: 0 },
+    stock: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: "Le stock doit être un nombre entier.",
+      },
+    },
     note: { type: Number, default: 0 },
     avis: { type: Number, default: 0 },
     vendeurId: {

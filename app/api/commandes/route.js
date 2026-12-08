@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import Order from "@/models/Order";
-import Product from "@/models/Product";
 import { getCurrentUser } from "@/lib/getUser";
 import { logEvent } from "@/lib/logger";
 import { createDeliveryCode, getDeliverySlot, hashDeliveryCode } from "@/lib/delivery";
+import {
+  InvalidCartError,
+  normalizeCartItems,
+  reserveProductStock,
+  StockUnavailableError,
+} from "@/lib/orderInventory";
 
 // POST /api/commandes — crée une commande à partir du panier envoyé par le client
 export async function POST(request) {
@@ -17,27 +22,29 @@ export async function POST(request) {
     const body = await request.json();
     const { items, adresseLivraison, modePaiement } = body;
 
-    if (!items?.length || !adresseLivraison?.telephone || !modePaiement) {
+    if (
+      !Array.isArray(items) ||
+      items.length === 0 ||
+      !adresseLivraison?.telephone ||
+      !["mtn_momo", "orange_money"].includes(modePaiement)
+    ) {
       return NextResponse.json({ error: "Panier, adresse et mode de paiement requis." }, { status: 400 });
     }
 
     await connectDB();
 
-    // On revalide les prix et le vendeur depuis la base (jamais depuis le panier client)
-    const produitIds = items.map((it) => it.id);
-    const produitsDb = await Product.find({ _id: { $in: produitIds } });
+    let normalizedItems;
+    try {
+      normalizedItems = normalizeCartItems(items);
+    } catch (error) {
+      if (error instanceof InvalidCartError) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
+    }
 
-    const orderItems = items.map((it) => {
-      const p = produitsDb.find((pd) => pd._id.toString() === it.id);
-      if (!p) throw new Error(`Produit ${it.id} introuvable.`);
-      return {
-        produitId: p._id,
-        vendeurId: p.vendeurId,
-        nom: p.nom,
-        prix: p.prix,
-        quantite: it.quantite,
-      };
-    });
+    const reservation = await reserveProductStock(normalizedItems);
+    const { orderItems } = reservation;
 
     const montantProduits = orderItems.reduce((sum, it) => sum + it.prix * it.quantite, 0);
     const fraisLivraison = 1500;
@@ -45,19 +52,25 @@ export async function POST(request) {
     const deliveryCode = createDeliveryCode();
     const { deliveryDate, deliveryTime } = getDeliverySlot();
 
-    const order = await Order.create({
-      clientId: user.id,
-      items: orderItems,
-      adresseLivraison,
-      montantProduits,
-      fraisLivraison,
-      montantTotal,
-      modePaiement,
-      deliveryCodeHash: hashDeliveryCode(deliveryCode),
-      deliveryCode,
-      deliveryDate,
-      deliveryTime,
-    });
+    let order;
+    try {
+      order = await Order.create({
+        clientId: user.id,
+        items: orderItems,
+        adresseLivraison,
+        montantProduits,
+        fraisLivraison,
+        montantTotal,
+        modePaiement,
+        deliveryCodeHash: hashDeliveryCode(deliveryCode),
+        deliveryCode,
+        deliveryDate,
+        deliveryTime,
+      });
+    } catch (error) {
+      await reservation.release();
+      throw error;
+    }
 
     await logEvent("order_created", `Commande ${order._id} créée par ${user.email}`, { orderId: order._id });
 
@@ -67,6 +80,9 @@ export async function POST(request) {
     return NextResponse.json({ commande: safeOrder }, { status: 201 });
   } catch (err) {
     console.error("Erreur POST /api/commandes:", err);
+    if (err instanceof StockUnavailableError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
     return NextResponse.json({ error: err.message || "Erreur serveur." }, { status: 500 });
   }
 }
